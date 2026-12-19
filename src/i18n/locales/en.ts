@@ -325,6 +325,7 @@ const en = {
     required: "This field is required",
     invalidAmount: "Enter a valid amount",
     amountMustBePositive: "The amount must be greater than zero",
+    amountPrecision: "Use no more than {{digits}} decimal places",
     invalidDate: "Enter a valid date",
     nameRequired: "Enter a name",
     targetMustBePositive: "The target amount must be greater than zero",

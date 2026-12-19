@@ -269,8 +269,16 @@ export default function TransferEditorModal({
       if (BigInt(sourceAmount.amountMinor) <= 0n) {
         throw new Error("Source amount must be positive");
       }
-    } catch {
-      setError(t("validation.amountMustBePositive"));
+    } catch (error) {
+      const isPrecisionError =
+        error instanceof Error && error.message.includes("exceeds");
+      setError(
+        isPrecisionError
+          ? t("validation.amountPrecision", {
+              digits: sourceCurrency.fractionDigits,
+            })
+          : t("validation.amountMustBePositive"),
+      );
       return;
     }
 
@@ -287,8 +295,16 @@ export default function TransferEditorModal({
       if (BigInt(destinationAmount.amountMinor) <= 0n) {
         throw new Error("Destination amount must be positive");
       }
-    } catch {
-      setError(t("transactions.validation.destinationAmountRequired"));
+    } catch (error) {
+      const isPrecisionError =
+        error instanceof Error && error.message.includes("exceeds");
+      setError(
+        isPrecisionError
+          ? t("validation.amountPrecision", {
+              digits: destinationCurrency.fractionDigits,
+            })
+          : t("transactions.validation.destinationAmountRequired"),
+      );
       return;
     }
 

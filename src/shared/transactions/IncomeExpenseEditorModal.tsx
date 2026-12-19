@@ -340,8 +340,18 @@ export default function TransactionEditorModal({
       if (BigInt(amount.amountMinor) <= 0n) {
         throw new Error("Amount must be positive");
       }
-    } catch {
-      setFormError(t("validation.amountMustBePositive"));
+    } catch (error) {
+      const isPrecisionError =
+        error instanceof Error && error.message.includes("exceeds");
+      setFormError(
+        isPrecisionError
+          ? t("validation.amountPrecision", {
+              digits: getCurrencyByCode(
+                account.currencyCode ?? DEFAULT_CURRENCY_CODE,
+              ).fractionDigits,
+            })
+          : t("validation.amountMustBePositive"),
+      );
       return;
     }
 

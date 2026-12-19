@@ -321,6 +321,7 @@ const ru = {
     required: "Обязательное поле",
     invalidAmount: "Введите корректную сумму",
     amountMustBePositive: "Сумма должна быть больше нуля",
+    amountPrecision: "Допускается не более {{digits}} знаков после запятой",
     invalidDate: "Укажите корректную дату",
     nameRequired: "Введите название",
     targetMustBePositive: "Целевая сумма должна быть больше нуля",

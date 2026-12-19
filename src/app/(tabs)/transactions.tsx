@@ -7,6 +7,7 @@ import {
   getCurrencyByCode,
 } from "@/shared/lib/currencies";
 import { formatCurrency } from "@/shared/lib/format";
+import { addMoney, createMoney, moneyToDecimalString } from "@/domain/money/money";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import TransactionEditorModal from "@/shared/transactions/TransactionEditorModal";
 import type {
@@ -19,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -90,7 +92,7 @@ export default function TransactionsScreen() {
   const { accounts } = useAccounts();
   const { currencyCode } = useCurrency();
   const { categories } = useCategories();
-  const { transactions, deleteTransaction } = useTransactions();
+  const { transactions, moneyTransactions, deleteTransaction } = useTransactions();
 
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [search, setSearch] = useState("");
@@ -105,55 +107,65 @@ export default function TransactionsScreen() {
 
   const monthTotals = useMemo(() => {
     const month = localDateString().slice(0, 7);
-    const totals = { income: 0, expense: 0 };
+    const totals = moneyTransactions.reduce(
+      (result, transaction) => {
+        if (
+          !transaction.date.startsWith(month) ||
+          transaction.type === "transfer" ||
+          transaction.amount.currency !== currencyCode
+        ) {
+          return result;
+        }
 
-    for (const transaction of transactions) {
-      if (
-        !transaction.date.startsWith(month) ||
-        transaction.type === "transfer"
-      ) {
-        continue;
-      }
+        if (transaction.type === "income") {
+          result.income = addMoney(result.income, transaction.amount);
+        } else {
+          result.expense = addMoney(result.expense, transaction.amount);
+        }
+        return result;
+      },
+      {
+        income: createMoney("0", currencyCode),
+        expense: createMoney("0", currencyCode),
+      },
+    );
+    const digits = getCurrencyByCode(currencyCode).fractionDigits;
 
-      const account = accounts.find(
-        (item) => item.id === transaction.accountId,
-      );
-      if (
-        !account ||
-        (account.currencyCode ?? DEFAULT_CURRENCY_CODE) !== currencyCode
-      ) {
-        continue;
-      }
-
-      if (transaction.type === "income") totals.income += transaction.amount;
-      if (transaction.type === "expense") totals.expense += transaction.amount;
-    }
-
-    return totals;
-  }, [transactions, accounts, currencyCode]);
+    return {
+      income: Number(moneyToDecimalString(totals.income, digits)),
+      expense: Number(moneyToDecimalString(totals.expense, digits)),
+    };
+  }, [moneyTransactions, currencyCode]);
 
   const weeklySpending = useMemo<WeeklySpendingItem[]>(() => {
     const today = new Date();
+    const digits = getCurrencyByCode(currencyCode).fractionDigits;
+
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(today);
       date.setDate(today.getDate() - (6 - index));
       const dateKey = localDateString(date);
-      const value = transactions.reduce((total, transaction) => {
-        if (transaction.type !== "expense" || transaction.date !== dateKey) {
-          return total;
-        }
-        const account = accounts.find((item) => item.id === transaction.accountId);
-        return (account?.currencyCode ?? DEFAULT_CURRENCY_CODE) === currencyCode
-          ? total + transaction.amount
-          : total;
-      }, 0);
+      const total = moneyTransactions.reduce(
+        (sum, transaction) => {
+          if (
+            transaction.type !== "expense" ||
+            transaction.date !== dateKey ||
+            transaction.amount.currency !== currencyCode
+          ) {
+            return sum;
+          }
+          return addMoney(sum, transaction.amount);
+        },
+        createMoney("0", currencyCode),
+      );
+
       return {
         day: weekdayKeys[date.getDay()],
-        value,
+        value: Number(moneyToDecimalString(total, digits)),
         highlighted: index === 6,
       };
     });
-  }, [transactions, accounts, currencyCode]);
+  }, [moneyTransactions, currencyCode]);
 
   const weeklyTotal = weeklySpending.reduce((total, item) => total + item.value, 0);
   const weeklyMax = Math.max(1, ...weeklySpending.map((item) => item.value));
@@ -256,6 +268,16 @@ export default function TransactionsScreen() {
   }
 
   function confirmDelete(transaction: Transaction) {
+    if (Platform.OS === "web") {
+      const confirmed =
+        typeof window !== "undefined" &&
+        window.confirm(
+          `${t("transactions.deleteTitle")}\\n${t("transactions.deleteConfirmation")}`,
+        );
+      if (confirmed) deleteTransaction(transaction.id);
+      return;
+    }
+
     Alert.alert(
       t("transactions.deleteTitle"),
       t("transactions.deleteConfirmation"),
