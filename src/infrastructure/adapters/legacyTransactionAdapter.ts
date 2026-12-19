@@ -1,8 +1,6 @@
 import { fromLegacyNumber } from "../../domain/money/money.ts";
-import type {
-  MoneyTransaction,
-  Transaction,
-} from "../../domain/transactions/types";
+import type { MoneyTransaction } from "../../domain/transactions/types";
+import type { LegacyTransaction } from "../legacy/legacyTransactionTypes";
 
 export type CurrencyFractionDigits = Readonly<Record<string, number>>;
 export type AccountCurrencyMap = Readonly<Record<string, string>>;
@@ -15,7 +13,7 @@ export type AccountCurrencyMap = Readonly<Record<string, string>>;
  * the source numeric amount is interpreted in the destination account currency.
  */
 export function adaptLegacyTransactions(
-  transactions: Transaction[],
+  transactions: LegacyTransaction[],
   accountCurrencies: AccountCurrencyMap,
   currencyFractionDigits: CurrencyFractionDigits,
 ): MoneyTransaction[] {

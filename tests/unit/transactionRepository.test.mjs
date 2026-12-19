@@ -162,3 +162,37 @@ test("repository serializes writes and persists the newest Money snapshot last",
   assert.equal(writeOrder[0].key, "@finora/transactions:v2");
   assert.equal(JSON.parse(writeOrder[1].value)[0].id, "second");
 });
+
+test("repository rejects non-positive canonical transaction amounts", async () => {
+  const storage = createStorage({
+    "@finora/transactions:v2": JSON.stringify([{
+      ...moneyTransaction(),
+      amount: { amountMinor: "0", currency: "KZT" },
+    }]),
+  });
+  const repository = new AsyncStorageTransactionRepository(storage);
+
+  await assert.rejects(
+    repository.loadAll(accountCurrencies, fractionDigits),
+    /amount must be positive/,
+  );
+});
+
+test("repository rejects transfer destination currency mismatches", async () => {
+  const storage = createStorage({
+    "@finora/transactions:v2": JSON.stringify([{
+      ...moneyTransaction({
+        type: "transfer",
+        categoryId: null,
+        toAccountId: "bank",
+        toAmount: createMoney("500", "KZT"),
+      }),
+    }]),
+  });
+  const repository = new AsyncStorageTransactionRepository(storage);
+
+  await assert.rejects(
+    repository.loadAll(accountCurrencies, fractionDigits),
+    /destination currency does not match/,
+  );
+});

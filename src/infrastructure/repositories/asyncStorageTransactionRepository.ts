@@ -1,4 +1,5 @@
-import type { MoneyTransaction, Transaction } from "../../domain/transactions/types";
+import type { MoneyTransaction } from "../../domain/transactions/types";
+import type { LegacyTransaction } from "../legacy/legacyTransactionTypes";
 import { adaptLegacyTransactions, type AccountCurrencyMap, type CurrencyFractionDigits } from "../adapters/legacyTransactionAdapter.ts";
 
 const MONEY_STORAGE_KEY = "@finora/transactions:v2";
@@ -36,9 +37,9 @@ function isMoneyTransaction(value: unknown): value is MoneyTransaction {
   );
 }
 
-function isLegacyTransaction(value: unknown): value is Transaction {
+function isLegacyTransaction(value: unknown): value is LegacyTransaction {
   if (!value || typeof value !== "object") return false;
-  const item = value as Partial<Transaction>;
+  const item = value as Partial<LegacyTransaction>;
   return (
     typeof item.id === "string" &&
     (item.type === "expense" || item.type === "income" || item.type === "transfer") &&
@@ -60,6 +61,10 @@ function assertMoneyTransactionCurrencies(
   accountCurrencies: AccountCurrencyMap,
 ): void {
   for (const transaction of transactions) {
+    if (BigInt(transaction.amount.amountMinor) <= 0n) {
+      throw new Error(`Transaction ${transaction.id} amount must be positive`);
+    }
+
     const sourceCurrency = accountCurrencies[transaction.accountId];
     if (!sourceCurrency || transaction.amount.currency !== sourceCurrency) {
       throw new Error(
@@ -70,6 +75,12 @@ function assertMoneyTransactionCurrencies(
     if (transaction.type === "transfer") {
       if (!transaction.toAccountId || !transaction.toAmount) {
         throw new Error(`Transfer ${transaction.id} is missing its destination or credited amount`);
+      }
+      if (transaction.accountId === transaction.toAccountId) {
+        throw new Error(`Transfer ${transaction.id} source and destination accounts must differ`);
+      }
+      if (BigInt(transaction.toAmount.amountMinor) <= 0n) {
+        throw new Error(`Transfer ${transaction.id} destination amount must be positive`);
       }
       const destinationCurrency = accountCurrencies[transaction.toAccountId];
       if (!destinationCurrency || transaction.toAmount.currency !== destinationCurrency) {

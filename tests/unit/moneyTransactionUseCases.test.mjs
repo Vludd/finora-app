@@ -73,3 +73,46 @@ test("updates and deletes exact-money transactions by id", () => {
   assert.equal(updated[0].amount.amountMinor, "9900");
   assert.deepEqual(deleteMoneyTransaction(updated, "money-1"), []);
 });
+
+test("rejects malformed Money values and empty account/date fields", () => {
+  assert.throws(
+    () => createMoneyTransaction([], draft({
+      amount: { amountMinor: "1.5", currency: "KZT" },
+    }), "money-1"),
+    /valid Money value/,
+  );
+  assert.throws(
+    () => createMoneyTransaction([], draft({ accountId: " " }), "money-1"),
+    /account is required/,
+  );
+  assert.throws(
+    () => createMoneyTransaction([], draft({ date: "" }), "money-1"),
+    /date is required/,
+  );
+});
+
+test("non-transfer transactions reject undefined transfer fields", () => {
+  assert.throws(
+    () => createMoneyTransaction([], draft({ toAmount: undefined }), "money-1"),
+    /cannot have transfer fields/,
+  );
+});
+
+test("transfer requires a positive destination amount and rejects self-transfer", () => {
+  assert.throws(
+    () => createMoneyTransaction([], draft({
+      type: "transfer",
+      toAccountId: "bank",
+      toAmount: createMoney("0", "USD"),
+    }), "money-1"),
+    /destination amount must be positive/,
+  );
+  assert.throws(
+    () => createMoneyTransaction([], draft({
+      type: "transfer",
+      toAccountId: "cash",
+      toAmount: createMoney("100", "KZT"),
+    }), "money-1"),
+    /accounts must differ/,
+  );
+});
