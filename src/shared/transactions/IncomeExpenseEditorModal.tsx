@@ -30,7 +30,7 @@ import {
   DEFAULT_CURRENCY_CODE,
   getCurrencyByCode,
 } from "@/shared/lib/currencies";
-import { formatAmountInput, formatCurrency, normalizeAmountInput } from "@/shared/lib/format";
+import { formatAmountInput, formatMoney, normalizeAmountInput } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
 import type {
@@ -293,15 +293,10 @@ export default function TransactionEditorModal({
     (account) => account.id === draftAccountId,
   );
   const selectedAccountBalance = selectedAccount
-    ? Number(
-        moneyToDecimalString(
-          calculateAccountBalanceMoney(
-            selectedAccount.id,
-            selectedAccount.currencyCode,
-            moneyTransactions.filter((item) => item.id !== transaction?.id),
-          ),
-          getCurrencyByCode(selectedAccount.currencyCode).fractionDigits,
-        ),
+    ? calculateAccountBalanceMoney(
+        selectedAccount.id,
+        selectedAccount.currencyCode,
+        moneyTransactions.filter((item) => item.id !== transaction?.id),
       )
     : null;
   function chooseType(type: TransactionType) {
@@ -581,7 +576,7 @@ export default function TransactionEditorModal({
                   </View>
                   <Text className="text-sm font-extrabold text-foreground">
                     {selectedAccount && selectedAccountBalance !== null
-                      ? formatCurrency(
+                      ? formatMoney(
                           selectedAccountBalance,
                           getCurrencyByCode(
                             selectedAccount.currencyCode ??
@@ -744,15 +739,10 @@ export default function TransactionEditorModal({
             </View>
             <ScrollView keyboardShouldPersistTaps="handled">
               {accounts.map((account) => {
-                const balance = Number(
-                  moneyToDecimalString(
-                    calculateAccountBalanceMoney(
-                      account.id,
-                      account.currencyCode,
-                      moneyTransactions.filter((item) => item.id !== transaction?.id),
-                    ),
-                    getCurrencyByCode(account.currencyCode).fractionDigits,
-                  ),
+                const balance = calculateAccountBalanceMoney(
+                  account.id,
+                  account.currencyCode,
+                  moneyTransactions.filter((item) => item.id !== transaction?.id),
                 );
                 const selected = account.id === draftAccountId;
                 return (
@@ -779,7 +769,7 @@ export default function TransactionEditorModal({
                       </Text>
                     </View>
                     <Text className="text-sm font-bold text-foreground">
-                      {formatCurrency(
+                      {formatMoney(
                         balance,
                         getCurrencyByCode(
                           account.currencyCode ?? DEFAULT_CURRENCY_CODE,

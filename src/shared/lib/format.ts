@@ -1,6 +1,8 @@
 import { i18n } from "@/i18n";
 import type { AppLanguage } from "@/i18n/resources";
 import type { CurrencyDefinition } from "@/shared/lib/currencies";
+import type { Money } from "@/domain/money/money";
+import { formatMoneyExact } from "@/shared/lib/moneyFormatter";
 
 const localeByLanguage: Record<AppLanguage, string> = {
   en: "en-KZ",
@@ -13,6 +15,15 @@ function getCurrentLocale(): string {
   return language in localeByLanguage
     ? localeByLanguage[language as AppLanguage]
     : localeByLanguage.en;
+}
+
+/** Exact Money formatter for canonical financial values. */
+export function formatMoney(
+  amount: Money,
+  currency: CurrencyDefinition,
+  spoiler = false,
+): string {
+  return formatMoneyExact(amount, currency, getCurrentLocale(), spoiler);
 }
 
 export function formatCurrency(

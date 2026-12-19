@@ -12,12 +12,12 @@ import {
   DEFAULT_CURRENCY_CODE,
   getCurrencyByCode,
 } from "@/shared/lib/currencies";
-import { formatCurrency } from "@/shared/lib/format";
+import { formatMoney } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import TransactionEditorModal from "@/shared/transactions/TransactionEditorModal";
 import type { TransactionType } from "@/shared/transactions/transactionTypes";
 import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
-import { addMoney, createMoney, moneyToDecimalString } from "@/domain/money/money";
+import { addMoney, createMoney } from "@/domain/money/money";
 import CurrencyPicker from "@/shared/ui/CurrencyPicker";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -65,9 +65,7 @@ export default function HomeScreen() {
       createMoney("0", currencyCode),
     );
 
-    return Number(
-      moneyToDecimalString(total, getCurrencyByCode(currencyCode).fractionDigits),
-    );
+    return total;
   }, [accounts, moneyTransactions, currencyCode]);
 
   const monthTotals = useMemo(() => {
@@ -98,18 +96,10 @@ export default function HomeScreen() {
 
   const selectedCurrency = getCurrencyByCode(currencyCode);
   const displayedMonthIncomeAmounts = [
-    formatCurrency(
-      Number(moneyToDecimalString(monthTotals.income, selectedCurrency.fractionDigits)),
-      selectedCurrency,
-      !balanceVisible,
-    ),
+    formatMoney(monthTotals.income, selectedCurrency, !balanceVisible),
   ];
   const displayedMonthExpenseAmounts = [
-    formatCurrency(
-      Number(moneyToDecimalString(monthTotals.expense, selectedCurrency.fractionDigits)),
-      selectedCurrency,
-      !balanceVisible,
-    ),
+    formatMoney(monthTotals.expense, selectedCurrency, !balanceVisible),
   ];
 
   const openTransactions = () => {
@@ -169,7 +159,7 @@ export default function HomeScreen() {
                 adjustsFontSizeToFit
                 className="text-[30px] font-extrabold tracking-[-1px] text-foreground"
               >
-                {formatCurrency(balance, selectedCurrency, !balanceVisible)}
+                {formatMoney(balance, selectedCurrency, !balanceVisible)}
               </Text>
             </View>
 

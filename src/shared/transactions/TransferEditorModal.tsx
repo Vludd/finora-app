@@ -7,7 +7,7 @@ import {
   DEFAULT_CURRENCY_CODE,
   getCurrencyByCode,
 } from "@/shared/lib/currencies";
-import { formatAmountInput, formatCurrency, normalizeAmountInput } from "@/shared/lib/format";
+import { formatAmountInput, formatMoney, normalizeAmountInput } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
 import type { MoneyTransaction } from "@/domain/transactions/types";
@@ -407,18 +407,11 @@ export default function TransferEditorModal({
                     <Text className="text-xs text-muted">{a.currencyCode}</Text>
                   </View>
                   <Text className="text-sm font-bold text-foreground">
-                    {formatCurrency(
-                      Number(
-                        moneyToDecimalString(
-                          calculateAccountBalanceMoney(
-                            a.id,
-                            a.currencyCode ?? DEFAULT_CURRENCY_CODE,
-                            moneyTransactions.filter((item) => item.id !== transaction?.id),
-                          ),
-                          getCurrencyByCode(
-                            a.currencyCode ?? DEFAULT_CURRENCY_CODE,
-                          ).fractionDigits,
-                        ),
+                    {formatMoney(
+                      calculateAccountBalanceMoney(
+                        a.id,
+                        a.currencyCode ?? DEFAULT_CURRENCY_CODE,
+                        moneyTransactions.filter((item) => item.id !== transaction?.id),
                       ),
                       getCurrencyByCode(
                         a.currencyCode ?? DEFAULT_CURRENCY_CODE,

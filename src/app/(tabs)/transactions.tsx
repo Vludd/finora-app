@@ -2,17 +2,18 @@ import {
   addMoney,
   createMoney,
   moneyToDecimalString,
+  type Money,
 } from "@/domain/money/money";
 import type {
   MoneyTransaction,
-  TransactionType
+  TransactionType,
 } from "@/domain/transactions/types";
 import { useAccounts } from "@/shared/context/AccountContext";
 import { useCategories } from "@/shared/context/CategoryContext";
 import { useCurrency } from "@/shared/context/CurrencyContext";
 import { useTransactions } from "@/shared/context/TransactionContext";
 import { getCurrencyByCode } from "@/shared/lib/currencies";
-import { formatCurrency } from "@/shared/lib/format";
+import { formatMoney } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import TransactionEditorModal from "@/shared/transactions/TransactionEditorModal";
 import { Ionicons } from "@expo/vector-icons";
@@ -36,6 +37,7 @@ type WeekdayKey = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
 type WeeklySpendingItem = {
   day: WeekdayKey;
   value: number;
+  amount: Money;
   highlighted: boolean;
 };
 
@@ -136,12 +138,7 @@ export default function TransactionsScreen() {
         expense: createMoney("0", currencyCode),
       },
     );
-    const digits = getCurrencyByCode(currencyCode).fractionDigits;
-
-    return {
-      income: Number(moneyToDecimalString(totals.income, digits)),
-      expense: Number(moneyToDecimalString(totals.expense, digits)),
-    };
+    return totals;
   }, [moneyTransactions, currencyCode]);
 
   const weeklySpending = useMemo<WeeklySpendingItem[]>(() => {
@@ -169,27 +166,28 @@ export default function TransactionsScreen() {
       return {
         day: weekdayKeys[date.getDay()],
         value: Number(moneyToDecimalString(total, digits)),
+        amount: total,
         highlighted: index === 6,
       };
     });
   }, [moneyTransactions, currencyCode]);
 
   const weeklyTotal = weeklySpending.reduce(
-    (total, item) => total + item.value,
-    0,
+    (total, item) => addMoney(total, item.amount),
+    createMoney("0", currencyCode),
   );
   const weeklyMax = Math.max(1, ...weeklySpending.map((item) => item.value));
 
   const selectedCurrency = getCurrencyByCode(currencyCode);
-  const monthIncomeDisplay = formatCurrency(
-    monthTotals.income,
-    selectedCurrency,
-  );
-  const monthExpenseDisplay = formatCurrency(
+  const monthIncomeDisplay = formatMoney(monthTotals.income, selectedCurrency);
+  const monthExpenseDisplay = formatMoney(
     monthTotals.expense,
     selectedCurrency,
   );
-  const zeroAmountDisplay = formatCurrency(0, selectedCurrency);
+  const zeroAmountDisplay = formatMoney(
+    createMoney("0", currencyCode),
+    selectedCurrency,
+  );
 
   const visibleTransactions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(locale);
@@ -329,7 +327,7 @@ export default function TransactionsScreen() {
                 {t("home.chartTotal")}
               </Text>
               <Text className="mt-1 text-[15px] font-extrabold text-foreground">
-                {formatCurrency(weeklyTotal, selectedCurrency)}
+                {formatMoney(weeklyTotal, selectedCurrency)}
               </Text>
             </View>
           </View>
@@ -380,7 +378,9 @@ export default function TransactionsScreen() {
               adjustsFontSizeToFit
               className="text-base font-extrabold text-foreground"
             >
-              {monthTotals.income > 0 ? monthIncomeDisplay : zeroAmountDisplay}
+              {BigInt(monthTotals.income.amountMinor) > 0n
+                ? monthIncomeDisplay
+                : zeroAmountDisplay}
             </Text>
           </View>
           <View className="min-w-0 flex-1 rounded-[18px] border border-border bg-surface p-3">
@@ -399,7 +399,7 @@ export default function TransactionsScreen() {
               adjustsFontSizeToFit
               className="text-base font-extrabold text-foreground"
             >
-              {monthTotals.expense > 0
+              {BigInt(monthTotals.expense.amountMinor) > 0n
                 ? monthExpenseDisplay
                 : zeroAmountDisplay}
             </Text>
@@ -497,18 +497,6 @@ export default function TransactionsScreen() {
               const destinationCurrency = getCurrencyByCode(
                 transaction.toAmount?.currency ?? transaction.amount.currency,
               );
-              const sourceDisplayAmount = Number(
-                moneyToDecimalString(
-                  transaction.amount,
-                  sourceCurrency.fractionDigits,
-                ),
-              );
-              const destinationDisplayAmount = Number(
-                moneyToDecimalString(
-                  transaction.toAmount ?? transaction.amount,
-                  destinationCurrency.fractionDigits,
-                ),
-              );
               const amountPrefix =
                 transaction.type === "income"
                   ? "+"
@@ -530,11 +518,11 @@ export default function TransactionsScreen() {
                   : colors.expense;
               const amountLabel = isTransfer
                 ? sourceMatchesCurrency && destinationMatchesCurrency
-                  ? `−${formatCurrency(sourceDisplayAmount, sourceCurrency)} → +${formatCurrency(destinationDisplayAmount, destinationCurrency)}`
+                  ? `−${formatMoney(transaction.amount, sourceCurrency)} → +${formatMoney(transaction.toAmount ?? transaction.amount, destinationCurrency)}`
                   : sourceMatchesCurrency
-                    ? `−${formatCurrency(sourceDisplayAmount, sourceCurrency)}`
-                    : `+${formatCurrency(destinationDisplayAmount, destinationCurrency)}`
-                : `${amountPrefix}${formatCurrency(sourceDisplayAmount, sourceCurrency)}`;
+                    ? `−${formatMoney(transaction.amount, sourceCurrency)}`
+                    : `+${formatMoney(transaction.toAmount ?? transaction.amount, destinationCurrency)}`
+                : `${amountPrefix}${formatMoney(transaction.amount, sourceCurrency)}`;
 
               return (
                 <View

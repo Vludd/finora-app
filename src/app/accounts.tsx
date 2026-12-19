@@ -35,11 +35,11 @@ import {
   getCurrencyByCode,
   type CurrencyCode,
 } from "@/shared/lib/currencies";
-import { formatCurrency } from "@/shared/lib/format";
+import { formatMoney } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
 import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
-import { moneyToDecimalString } from "@/domain/money/money";
+
 import AppHeader from "@/shared/ui/AppHeader";
 import { SafeAreaView } from "@/shared/ui/SafeAreaView";
 import { useBottomSheetDismissGesture } from "@/shared/ui/useBottomSheetDismissGesture";
@@ -771,16 +771,11 @@ export default function AccountsScreen({
                         {account.currencyCode}
                       </Text>
                       <Text className="text-sm font-extrabold text-foreground">
-                        {formatCurrency(
-                          Number(
-                            moneyToDecimalString(
-                              calculateAccountBalanceMoney(
-                                account.id,
-                                account.currencyCode,
-                                moneyTransactions,
-                              ),
-                              getCurrencyByCode(account.currencyCode).fractionDigits,
-                            ),
+                        {formatMoney(
+                          calculateAccountBalanceMoney(
+                            account.id,
+                            account.currencyCode,
+                            moneyTransactions,
                           ),
                           getCurrencyByCode(account.currencyCode),
                         )}
