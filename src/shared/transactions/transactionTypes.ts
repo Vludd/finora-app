@@ -1,32 +1,13 @@
-export type TransactionType = "expense" | "income" | "transfer";
+/**
+ * Backward-compatible exports for existing screens and contexts.
+ *
+ * New domain code should import transaction types and calculations from
+ * `src/domain` directly. This facade can be removed after consumers migrate.
+ */
+export type {
+  Transaction,
+  TransactionDraft,
+  TransactionType,
+} from "../../domain/transactions/types.ts";
 
-export type Transaction = {
-  id: string;
-  type: TransactionType;
-  amount: number;
-  /** Amount credited to the destination account when transferring between currencies. */
-  toAmount: number | null;
-  accountId: string;
-  categoryId: string | null;
-  toAccountId: string | null;
-  date: string;
-  note: string;
-};
-
-export type TransactionDraft = Omit<Transaction, "id">;
-
-export function calculateAccountBalance(
-  accountId: string,
-  transactions: Transaction[],
-): number {
-  return transactions.reduce((balance, transaction) => {
-    if (transaction.type === "transfer") {
-      if (transaction.accountId === accountId) return balance - transaction.amount;
-      if (transaction.toAccountId === accountId) return balance + (transaction.toAmount ?? transaction.amount);
-      return balance;
-    }
-
-    if (transaction.accountId !== accountId) return balance;
-    return balance + (transaction.type === "income" ? transaction.amount : -transaction.amount);
-  }, 0);
-}
+export { calculateAccountBalance } from "../../domain/accounts/accountBalance.ts";

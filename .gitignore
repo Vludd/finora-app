@@ -38,6 +38,9 @@ yarn-error.*
 
 example
 
+# dev roadmap
+ROADMAP.md
+
 # generated native folders
 /ios
 /android
