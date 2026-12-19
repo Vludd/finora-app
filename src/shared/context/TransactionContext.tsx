@@ -17,12 +17,10 @@ import {
 import type {
   MoneyTransaction,
   MoneyTransactionDraft,
-  Transaction,
 } from "@/domain/transactions/types";
-import {
-  moneyTransactionToLegacy,
-  type AccountCurrencyMap,
-  type CurrencyFractionDigits,
+import type {
+  AccountCurrencyMap,
+  CurrencyFractionDigits,
 } from "@/infrastructure/adapters/legacyTransactionAdapter";
 import { AsyncStorageTransactionRepository } from "@/infrastructure/repositories/asyncStorageTransactionRepository";
 import type { Account } from "@/shared/accounts/accountTypes";
@@ -52,8 +50,6 @@ export async function loadSavedTransactions(
 }
 
 type TransactionContextValue = {
-  /** Compatibility projection for existing screens; never persist this array. */
-  transactions: Transaction[];
   /** Canonical exact-money transaction collection. */
   moneyTransactions: MoneyTransaction[];
   addMoneyTransaction: (draft: MoneyTransactionDraft) => void;
@@ -118,24 +114,14 @@ export function TransactionProvider({
     [commitTransactions],
   );
 
-  const transactions = useMemo(
-    () =>
-      moneyTransactions.map((transaction) =>
-        moneyTransactionToLegacy(transaction, currencyFractionDigits),
-      ),
-    [moneyTransactions],
-  );
-
   const value = useMemo(
     () => ({
-      transactions,
       moneyTransactions,
       addMoneyTransaction,
       updateMoneyTransaction: updateMoneyTransactionCommand,
       deleteTransaction,
     }),
     [
-      transactions,
       moneyTransactions,
       addMoneyTransaction,
       updateMoneyTransactionCommand,

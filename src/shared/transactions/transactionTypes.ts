@@ -1,13 +1,16 @@
 /**
- * Backward-compatible exports for existing screens and contexts.
- *
- * New domain code should import transaction types and calculations from
- * `src/domain` directly. This facade can be removed after consumers migrate.
+ * Deprecated compatibility facade for older tests and external imports.
+ * Runtime application code must use MoneyTransaction and exact Money balances.
  */
 export type {
   Transaction,
   TransactionDraft,
   TransactionType,
+  MoneyTransaction,
+  MoneyTransactionDraft,
 } from "../../domain/transactions/types.ts";
 
-export { calculateAccountBalance } from "../../domain/accounts/accountBalance.ts";
+export {
+  calculateAccountBalance,
+  calculateAccountBalanceMoney,
+} from "../../domain/accounts/accountBalance.ts";

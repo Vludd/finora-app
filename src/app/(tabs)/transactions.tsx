@@ -6,7 +6,7 @@ import {
 } from "@/domain/money/money";
 import type {
   MoneyTransaction,
-  TransactionType,
+  TransactionType
 } from "@/domain/transactions/types";
 import { useAccounts } from "@/shared/context/AccountContext";
 import { useCategories } from "@/shared/context/CategoryContext";
@@ -180,10 +180,7 @@ export default function TransactionsScreen() {
 
   const selectedCurrency = getCurrencyByCode(currencyCode);
   const monthIncomeDisplay = formatMoney(monthTotals.income, selectedCurrency);
-  const monthExpenseDisplay = formatMoney(
-    monthTotals.expense,
-    selectedCurrency,
-  );
+  const monthExpenseDisplay = formatMoney(monthTotals.expense, selectedCurrency);
   const zeroAmountDisplay = formatMoney(
     createMoney("0", currencyCode),
     selectedCurrency,

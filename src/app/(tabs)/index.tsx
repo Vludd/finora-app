@@ -15,7 +15,7 @@ import {
 import { formatMoney } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import TransactionEditorModal from "@/shared/transactions/TransactionEditorModal";
-import type { TransactionType } from "@/shared/transactions/transactionTypes";
+import type { TransactionType } from "@/domain/transactions/types";
 import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
 import { addMoney, createMoney } from "@/domain/money/money";
 import CurrencyPicker from "@/shared/ui/CurrencyPicker";

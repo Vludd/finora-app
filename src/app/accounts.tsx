@@ -21,6 +21,7 @@ import {
 } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
 import type {
   Account,
   AccountDraft,
@@ -38,7 +39,6 @@ import {
 import { formatMoney } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
-import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
 
 import AppHeader from "@/shared/ui/AppHeader";
 import { SafeAreaView } from "@/shared/ui/SafeAreaView";
@@ -225,7 +225,7 @@ export default function AccountsScreen({
     });
 
   const { accounts, addAccount, updateAccount, deleteAccount } = useAccounts();
-  const { transactions, moneyTransactions } = useTransactions();
+  const { moneyTransactions } = useTransactions();
 
   const [draftName, setDraftName] = useState("");
   const [draftType, setDraftType] = useState<AccountType>("card");
@@ -464,7 +464,7 @@ export default function AccountsScreen({
               </Text>
             </View>
             {editingId &&
-            transactions.some(
+            moneyTransactions.some(
               (transaction) =>
                 transaction.accountId === editingId ||
                 transaction.toAccountId === editingId,
@@ -488,7 +488,7 @@ export default function AccountsScreen({
                 const selected = draftCurrencyCode === item.code;
                 const locked = Boolean(
                   editingId &&
-                  transactions.some(
+                  moneyTransactions.some(
                     (transaction) =>
                       transaction.accountId === editingId ||
                       transaction.toAccountId === editingId,
