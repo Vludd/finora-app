@@ -16,7 +16,8 @@ import { formatCurrency } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import TransactionEditorModal from "@/shared/transactions/TransactionEditorModal";
 import type { TransactionType } from "@/shared/transactions/transactionTypes";
-import { calculateAccountBalance } from "@/shared/transactions/transactionTypes";
+import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
+import { addMoney, createMoney, moneyToDecimalString } from "@/domain/money/money";
 import CurrencyPicker from "@/shared/ui/CurrencyPicker";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -31,7 +32,7 @@ export default function HomeScreen() {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { accounts } = useAccounts();
-  const { transactions } = useTransactions();
+  const { moneyTransactions } = useTransactions();
   const { currencyCode, setCurrencyCode } = useCurrency();
   const router = useRouter();
   const [balanceVisible, setBalanceVisible] = useState(true);
@@ -46,52 +47,69 @@ export default function HomeScreen() {
     return CURRENCIES.filter((currency) => codes.has(currency.code));
   }, [accounts, currencyCode]);
 
-  const balance = useMemo(
-    () =>
-      accounts.reduce((total, account) => {
+  const balance = useMemo(() => {
+    const total = accounts.reduce(
+      (sum, account) => {
         if ((account.currencyCode ?? DEFAULT_CURRENCY_CODE) !== currencyCode) {
-          return total;
+          return sum;
         }
-        return total + calculateAccountBalance(account.id, transactions);
-      }, 0),
-    [accounts, transactions, currencyCode],
-  );
+        return addMoney(
+          sum,
+          calculateAccountBalanceMoney(
+            account.id,
+            currencyCode,
+            moneyTransactions,
+          ),
+        );
+      },
+      createMoney("0", currencyCode),
+    );
+
+    return Number(
+      moneyToDecimalString(total, getCurrencyByCode(currencyCode).fractionDigits),
+    );
+  }, [accounts, moneyTransactions, currencyCode]);
 
   const monthTotals = useMemo(() => {
     const currentMonth = localDateString().slice(0, 7);
-    const totals = { income: 0, expense: 0 };
+    return moneyTransactions.reduce(
+      (totals, transaction) => {
+        if (
+          !transaction.date.startsWith(currentMonth) ||
+          transaction.type === "transfer" ||
+          transaction.amount.currency !== currencyCode
+        ) {
+          return totals;
+        }
 
-    for (const transaction of transactions) {
-      if (
-        !transaction.date.startsWith(currentMonth) ||
-        transaction.type === "transfer"
-      ) {
-        continue;
-      }
-
-      const account = accounts.find(
-        (item) => item.id === transaction.accountId,
-      );
-      if (
-        !account ||
-        (account.currencyCode ?? DEFAULT_CURRENCY_CODE) !== currencyCode
-      ) {
-        continue;
-      }
-
-      if (transaction.type === "income") totals.income += transaction.amount;
-      if (transaction.type === "expense") totals.expense += transaction.amount;
-    }
-
-    return totals;
-  }, [transactions, accounts, currencyCode]);
+        if (transaction.type === "income") {
+          totals.income = addMoney(totals.income, transaction.amount);
+        } else {
+          totals.expense = addMoney(totals.expense, transaction.amount);
+        }
+        return totals;
+      },
+      {
+        income: createMoney("0", currencyCode),
+        expense: createMoney("0", currencyCode),
+      },
+    );
+  }, [moneyTransactions, currencyCode]);
 
   const selectedCurrency = getCurrencyByCode(currencyCode);
   const displayedMonthIncomeAmounts = [
-    formatCurrency(monthTotals.income, selectedCurrency, !balanceVisible),
+    formatCurrency(
+      Number(moneyToDecimalString(monthTotals.income, selectedCurrency.fractionDigits)),
+      selectedCurrency,
+      !balanceVisible,
+    ),
   ];
   const displayedMonthExpenseAmounts = [
-    formatCurrency(monthTotals.expense, selectedCurrency, !balanceVisible),
+    formatCurrency(
+      Number(moneyToDecimalString(monthTotals.expense, selectedCurrency.fractionDigits)),
+      selectedCurrency,
+      !balanceVisible,
+    ),
   ];
 
   const openTransactions = () => {

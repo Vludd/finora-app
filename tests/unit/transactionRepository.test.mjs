@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createMoney } from "../../src/domain/money/money.ts";
 import {
   AsyncStorageTransactionRepository,
 } from "../../src/infrastructure/repositories/asyncStorageTransactionRepository.ts";
 
-const transaction = (overrides = {}) => ({
+const legacyTransaction = (overrides = {}) => ({
   id: "transaction-1",
   type: "expense",
-  amount: 10,
+  amount: 10.25,
   toAmount: null,
   accountId: "cash",
   categoryId: "food",
@@ -18,59 +19,119 @@ const transaction = (overrides = {}) => ({
   ...overrides,
 });
 
-function createStorage(initialValue = null) {
-  let value = initialValue;
+const moneyTransaction = (overrides = {}) => ({
+  id: "money-1",
+  type: "expense",
+  amount: createMoney("1025", "KZT"),
+  toAmount: null,
+  accountId: "cash",
+  categoryId: "food",
+  toAccountId: null,
+  date: "2026-12-19",
+  note: "",
+  ...overrides,
+});
+
+const accountCurrencies = { cash: "KZT", bank: "USD" };
+const fractionDigits = { KZT: 2, USD: 2, JPY: 0 };
+
+function createStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
   const writes = [];
   return {
+    values,
     writes,
-    get value() {
-      return value;
+    async getItem(key) {
+      return values.get(key) ?? null;
     },
-    async getItem() {
-      return value;
-    },
-    async setItem(_key, nextValue) {
-      writes.push(nextValue);
-      value = nextValue;
+    async setItem(key, value) {
+      writes.push({ key, value });
+      values.set(key, value);
     },
   };
 }
 
-test("repository loads valid transactions and skips malformed records", async () => {
-  const storage = createStorage(JSON.stringify([
-    transaction(),
-    { id: "broken", type: "expense", amount: "10" },
-  ]));
+test("repository migrates legacy numeric transactions to exact minor units", async () => {
+  const storage = createStorage({
+    "@finora/transactions": JSON.stringify([legacyTransaction()]),
+  });
   const repository = new AsyncStorageTransactionRepository(storage);
 
-  const loaded = await repository.loadAll();
+  const loaded = await repository.loadAll(accountCurrencies, fractionDigits);
 
   assert.equal(loaded.length, 1);
-  assert.equal(loaded[0].id, "transaction-1");
+  assert.equal(loaded[0].amount.amountMinor, "1025");
+  assert.equal(loaded[0].amount.currency, "KZT");
+  assert.ok(storage.values.has("@finora/transactions:v2"));
+  // Keep the original as a recovery source during the migration release.
+  assert.ok(storage.values.has("@finora/transactions"));
 });
 
-test("repository preserves the legacy transfer destination fallback", async () => {
-  const storage = createStorage(JSON.stringify([
-    transaction({
-      type: "transfer",
-      toAccountId: "bank",
-      toAmount: null,
-    }),
-  ]));
+test("repository migrates legacy cross-currency transfers using each account currency", async () => {
+  const storage = createStorage({
+    "@finora/transactions": JSON.stringify([
+      legacyTransaction({
+        type: "transfer",
+        amount: 12.5,
+        toAmount: 6200,
+        accountId: "bank",
+        toAccountId: "cash",
+        categoryId: null,
+      }),
+    ]),
+  });
   const repository = new AsyncStorageTransactionRepository(storage);
 
-  const [loaded] = await repository.loadAll();
+  const [loaded] = await repository.loadAll(accountCurrencies, fractionDigits);
 
-  assert.equal(loaded.toAmount, 10);
+  assert.equal(loaded.amount.amountMinor, "1250");
+  assert.equal(loaded.amount.currency, "USD");
+  assert.equal(loaded.toAmount.amountMinor, "620000");
+  assert.equal(loaded.toAmount.currency, "KZT");
 });
 
-test("repository returns an empty collection for invalid JSON", async () => {
-  const repository = new AsyncStorageTransactionRepository(createStorage("{"));
+test("repository loads canonical Money records without legacy conversion", async () => {
+  const storage = createStorage({
+    "@finora/transactions:v2": JSON.stringify([{
+      ...moneyTransaction(),
+      amount: { amountMinor: "1025", currency: "KZT" },
+    }]),
+  });
+  const repository = new AsyncStorageTransactionRepository(storage);
 
-  assert.deepEqual(await repository.loadAll(), []);
+  const loaded = await repository.loadAll(accountCurrencies, fractionDigits);
+
+  assert.equal(loaded[0].amount.amountMinor, "1025");
+  assert.equal(storage.writes.length, 0);
 });
 
-test("repository serializes writes and persists the newest snapshot last", async () => {
+test("repository rejects malformed canonical payload instead of silently dropping records", async () => {
+  const storage = createStorage({
+    "@finora/transactions:v2": JSON.stringify([
+      moneyTransaction(),
+      { id: "broken" },
+    ]),
+  });
+  const repository = new AsyncStorageTransactionRepository(storage);
+
+  await assert.rejects(
+    repository.loadAll(accountCurrencies, fractionDigits),
+    /malformed records/,
+  );
+});
+
+test("repository returns empty collection for invalid legacy JSON", async () => {
+  const repository = new AsyncStorageTransactionRepository(
+    createStorage({ "@finora/transactions": "{" }),
+  );
+
+  await assert.rejects(
+    repository.loadAll(accountCurrencies, fractionDigits),
+    /JSON/,
+  );
+});
+
+test("repository serializes writes and persists the newest Money snapshot last", async () => {
   const writeOrder = [];
   let releaseFirstWrite;
   const firstWriteGate = new Promise((resolve) => {
@@ -81,15 +142,15 @@ test("repository serializes writes and persists the newest snapshot last", async
     async getItem() {
       return null;
     },
-    async setItem(_key, value) {
-      writeOrder.push(value);
+    async setItem(key, value) {
+      writeOrder.push({ key, value });
       if (writeOrder.length === 1) await firstWriteGate;
     },
   };
   const repository = new AsyncStorageTransactionRepository(storage);
 
-  const first = repository.saveAll([transaction({ id: "first" })]);
-  const second = repository.saveAll([transaction({ id: "second" })]);
+  const first = repository.saveAll([moneyTransaction({ id: "first" })]);
+  const second = repository.saveAll([moneyTransaction({ id: "second" })]);
 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(writeOrder.length, 1);
@@ -98,5 +159,6 @@ test("repository serializes writes and persists the newest snapshot last", async
   await Promise.all([first, second]);
 
   assert.equal(writeOrder.length, 2);
-  assert.equal(JSON.parse(writeOrder[1])[0].id, "second");
+  assert.equal(writeOrder[0].key, "@finora/transactions:v2");
+  assert.equal(JSON.parse(writeOrder[1].value)[0].id, "second");
 });

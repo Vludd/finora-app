@@ -38,7 +38,8 @@ import {
 import { formatCurrency } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
-import { calculateAccountBalance } from "@/shared/transactions/transactionTypes";
+import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
+import { moneyToDecimalString } from "@/domain/money/money";
 import AppHeader from "@/shared/ui/AppHeader";
 import { SafeAreaView } from "@/shared/ui/SafeAreaView";
 import { useBottomSheetDismissGesture } from "@/shared/ui/useBottomSheetDismissGesture";
@@ -224,7 +225,7 @@ export default function AccountsScreen({
     });
 
   const { accounts, addAccount, updateAccount, deleteAccount } = useAccounts();
-  const { transactions } = useTransactions();
+  const { transactions, moneyTransactions } = useTransactions();
 
   const [draftName, setDraftName] = useState("");
   const [draftType, setDraftType] = useState<AccountType>("card");
@@ -771,7 +772,16 @@ export default function AccountsScreen({
                       </Text>
                       <Text className="text-sm font-extrabold text-foreground">
                         {formatCurrency(
-                          calculateAccountBalance(account.id, transactions),
+                          Number(
+                            moneyToDecimalString(
+                              calculateAccountBalanceMoney(
+                                account.id,
+                                account.currencyCode,
+                                moneyTransactions,
+                              ),
+                              getCurrencyByCode(account.currencyCode).fractionDigits,
+                            ),
+                          ),
                           getCurrencyByCode(account.currencyCode),
                         )}
                       </Text>

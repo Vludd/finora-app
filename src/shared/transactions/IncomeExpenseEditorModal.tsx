@@ -20,6 +20,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useAccounts } from "@/shared/context/AccountContext";
+import { moneyToDecimalString, parseMoney, type Money } from "@/domain/money/money";
+import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
+import type { MoneyTransactionDraft } from "@/domain/transactions/types";
 import { useCategories } from "@/shared/context/CategoryContext";
 import { useCurrency } from "@/shared/context/CurrencyContext";
 import { useTransactions } from "@/shared/context/TransactionContext";
@@ -31,9 +34,7 @@ import { formatAmountInput, formatCurrency, normalizeAmountInput } from "@/share
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
 import {
-  calculateAccountBalance,
   type Transaction,
-  type TransactionDraft,
   type TransactionType,
 } from "@/shared/transactions/transactionTypes";
 import DatePickerField from "@/shared/ui/DatePickerField";
@@ -78,7 +79,7 @@ export default function TransactionEditorModal({
   const { accounts } = useAccounts();
   const { categories } = useCategories();
   const { currencyCode } = useCurrency();
-  const { transactions, addTransaction, updateTransaction } = useTransactions();
+  const { moneyTransactions, addMoneyTransaction, updateMoneyTransaction } = useTransactions();
 
   const [draftType, setDraftType] = useState<TransactionType>(initialType);
   const draftAmountRef = useRef("");
@@ -287,18 +288,16 @@ export default function TransactionEditorModal({
     (account) => account.id === draftAccountId,
   );
   const selectedAccountBalance = selectedAccount
-    ? (() => {
-        let balance = calculateAccountBalance(selectedAccount.id, transactions);
-
-        // When editing, show the balance as it was before the original
-        // transaction was applied, so the displayed amount is not misleading.
-        if (transaction?.accountId === selectedAccount.id) {
-          if (transaction.type === "income") balance -= transaction.amount;
-          else balance += transaction.amount;
-        }
-
-        return balance;
-      })()
+    ? Number(
+        moneyToDecimalString(
+          calculateAccountBalanceMoney(
+            selectedAccount.id,
+            selectedAccount.currencyCode,
+            moneyTransactions.filter((item) => item.id !== transaction?.id),
+          ),
+          getCurrencyByCode(selectedAccount.currencyCode).fractionDigits,
+        ),
+      )
     : null;
   function chooseType(type: TransactionType) {
     setDraftType(type);
@@ -309,11 +308,6 @@ export default function TransactionEditorModal({
   }
 
   function saveTransaction() {
-    const amount = Number(normalizeAmountInput(draftAmountRef.current));
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setFormError(t("validation.amountMustBePositive"));
-      return;
-    }
     if (
       !draftAccountId ||
       !accounts.some((account) => account.id === draftAccountId)
@@ -327,7 +321,31 @@ export default function TransactionEditorModal({
       return;
     }
 
-    const draft: TransactionDraft = {
+    const account = accounts.find((item) => item.id === draftAccountId);
+    if (!account) {
+      setFormError(t("transactions.validation.accountRequired"));
+      return;
+    }
+
+    let amount: Money;
+    try {
+      const currency = getCurrencyByCode(
+        account.currencyCode ?? DEFAULT_CURRENCY_CODE,
+      );
+      amount = parseMoney(
+        normalizeAmountInput(draftAmountRef.current),
+        currency.code,
+        currency.fractionDigits,
+      );
+      if (BigInt(amount.amountMinor) <= 0n) {
+        throw new Error("Amount must be positive");
+      }
+    } catch {
+      setFormError(t("validation.amountMustBePositive"));
+      return;
+    }
+
+    const draft: MoneyTransactionDraft = {
       type: draftType,
       amount,
       toAmount: null,
@@ -337,8 +355,8 @@ export default function TransactionEditorModal({
       date: draftDate,
       note: draftNote.trim(),
     };
-    if (transaction) updateTransaction(transaction.id, draft);
-    else addTransaction(draft);
+    if (transaction) updateMoneyTransaction(transaction.id, draft);
+    else addMoneyTransaction(draft);
     void AsyncStorage.setItem(
       "@finora/last-used-account",
       draftAccountId,
@@ -702,9 +720,15 @@ export default function TransactionEditorModal({
             </View>
             <ScrollView keyboardShouldPersistTaps="handled">
               {accounts.map((account) => {
-                const balance = calculateAccountBalance(
-                  account.id,
-                  transactions,
+                const balance = Number(
+                  moneyToDecimalString(
+                    calculateAccountBalanceMoney(
+                      account.id,
+                      account.currencyCode,
+                      moneyTransactions.filter((item) => item.id !== transaction?.id),
+                    ),
+                    getCurrencyByCode(account.currencyCode).fractionDigits,
+                  ),
                 );
                 const selected = account.id === draftAccountId;
                 return (

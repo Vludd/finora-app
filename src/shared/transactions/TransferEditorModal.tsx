@@ -1,4 +1,7 @@
 import { useAccounts } from "@/shared/context/AccountContext";
+import { moneyToDecimalString, parseMoney, type Money } from "@/domain/money/money";
+import { calculateAccountBalanceMoney } from "@/domain/accounts/accountBalance";
+import type { MoneyTransactionDraft } from "@/domain/transactions/types";
 import { useTransactions } from "@/shared/context/TransactionContext";
 import {
   DEFAULT_CURRENCY_CODE,
@@ -7,11 +10,7 @@ import {
 import { formatAmountInput, formatCurrency, normalizeAmountInput } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
-import {
-  calculateAccountBalance,
-  type Transaction,
-  type TransactionDraft,
-} from "@/shared/transactions/transactionTypes";
+import type { Transaction } from "@/shared/transactions/transactionTypes";
 import DatePickerField from "@/shared/ui/DatePickerField";
 import { FormattedAmountInput } from "@/shared/ui/FormattedAmountInput";
 import { useBottomSheetDismissGesture } from "@/shared/ui/useBottomSheetDismissGesture";
@@ -54,7 +53,7 @@ export default function TransferEditorModal({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { accounts } = useAccounts();
-  const { transactions, addTransaction, updateTransaction } = useTransactions();
+  const { moneyTransactions, addMoneyTransaction, updateMoneyTransaction } = useTransactions();
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const amountRef = useRef("");
@@ -229,14 +228,6 @@ export default function TransferEditorModal({
   }, [visible, transaction, accounts]);
 
   function save() {
-    const value = Number(normalizeAmountInput(amountRef.current));
-    const credited = crossCurrency
-      ? Number(normalizeAmountInput(toAmountRef.current))
-      : value;
-    if (!Number.isFinite(value) || value <= 0) {
-      setError(t("validation.amountMustBePositive"));
-      return;
-    }
     if (!fromId) {
       setError(t("transactions.validation.accountRequired"));
       return;
@@ -256,22 +247,63 @@ export default function TransferEditorModal({
       setError(t("transactions.validation.dateRequired"));
       return;
     }
-    if (crossCurrency && (!Number.isFinite(credited) || credited <= 0)) {
+    if (!from || !to) {
+      setError(t("transactions.validation.accountRequired"));
+      return;
+    }
+
+    const sourceCurrency = getCurrencyByCode(
+      from.currencyCode ?? DEFAULT_CURRENCY_CODE,
+    );
+    const destinationCurrency = getCurrencyByCode(
+      to.currencyCode ?? DEFAULT_CURRENCY_CODE,
+    );
+
+    let sourceAmount: Money;
+    try {
+      sourceAmount = parseMoney(
+        normalizeAmountInput(amountRef.current),
+        sourceCurrency.code,
+        sourceCurrency.fractionDigits,
+      );
+      if (BigInt(sourceAmount.amountMinor) <= 0n) {
+        throw new Error("Source amount must be positive");
+      }
+    } catch {
+      setError(t("validation.amountMustBePositive"));
+      return;
+    }
+
+    let destinationAmount: Money;
+    try {
+      destinationAmount = crossCurrency
+        ? parseMoney(
+            normalizeAmountInput(toAmountRef.current),
+            destinationCurrency.code,
+            destinationCurrency.fractionDigits,
+          )
+        : sourceAmount;
+
+      if (BigInt(destinationAmount.amountMinor) <= 0n) {
+        throw new Error("Destination amount must be positive");
+      }
+    } catch {
       setError(t("transactions.validation.destinationAmountRequired"));
       return;
     }
-    const draft: TransactionDraft = {
+
+    const draft: MoneyTransactionDraft = {
       type: "transfer",
-      amount: value,
-      toAmount: credited,
+      amount: sourceAmount,
+      toAmount: destinationAmount,
       accountId: fromId,
       toAccountId: toId,
       categoryId: null,
       date,
       note: note.trim(),
     };
-    if (transaction) updateTransaction(transaction.id, draft);
-    else addTransaction(draft);
+    if (transaction) updateMoneyTransaction(transaction.id, draft);
+    else addMoneyTransaction(draft);
     void AsyncStorage.setItem("@finora/last-used-account", fromId).catch(
       () => {},
     );
@@ -349,7 +381,18 @@ export default function TransferEditorModal({
                   </View>
                   <Text className="text-sm font-bold text-foreground">
                     {formatCurrency(
-                      calculateAccountBalance(a.id, transactions),
+                      Number(
+                        moneyToDecimalString(
+                          calculateAccountBalanceMoney(
+                            a.id,
+                            a.currencyCode ?? DEFAULT_CURRENCY_CODE,
+                            moneyTransactions.filter((item) => item.id !== transaction?.id),
+                          ),
+                          getCurrencyByCode(
+                            a.currencyCode ?? DEFAULT_CURRENCY_CODE,
+                          ).fractionDigits,
+                        ),
+                      ),
                       getCurrencyByCode(
                         a.currencyCode ?? DEFAULT_CURRENCY_CODE,
                       ),

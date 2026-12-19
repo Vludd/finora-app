@@ -31,3 +31,5 @@ export type MoneyTransaction = {
   date: string;
   note: string;
 };
+
+export type MoneyTransactionDraft = Omit<MoneyTransaction, "id">;

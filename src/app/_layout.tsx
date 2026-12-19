@@ -5,7 +5,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Platform, StatusBar, View } from "react-native";
+import { ActivityIndicator, Platform, StatusBar, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colors as defaultColors } from "@/constants/theme";
@@ -36,13 +36,13 @@ import {
   useTheme,
   type ThemeSettings,
 } from "@/shared/theme/ThemeContext";
-import type { Transaction } from "@/shared/transactions/transactionTypes";
+import type { MoneyTransaction } from "@/domain/transactions/types";
 
 type InitialAppState = {
   themeSettings: ThemeSettings;
   categories: Category[];
   accounts: Account[];
-  transactions: Transaction[];
+  transactions: MoneyTransaction[];
   preferredCurrencyCode: CurrencyCode;
 };
 
@@ -124,36 +124,45 @@ export default function RootLayout() {
   const [initialState, setInitialState] = useState<InitialAppState | null>(
     null,
   );
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
 
     async function prepareApp() {
       try {
-        await initializeI18n();
-      } catch (error) {
-        console.warn("Failed to initialize translations", error);
-      }
+        try {
+          await initializeI18n();
+        } catch (error) {
+          console.warn("Failed to initialize translations", error);
+        }
 
-      const legacyCurrencyCode = await loadLegacyCurrencyCode();
-      const preferredCurrencyCode =
-        await loadSavedPreferredCurrencyCode(legacyCurrencyCode);
-      const [themeSettings, categories, accounts, transactions] =
-        await Promise.all([
+        const legacyCurrencyCode = await loadLegacyCurrencyCode();
+        const preferredCurrencyCode =
+          await loadSavedPreferredCurrencyCode(legacyCurrencyCode);
+        const [themeSettings, categories, accounts] = await Promise.all([
           loadSavedThemeSettings(),
           loadSavedCategories(),
           loadSavedAccounts(legacyCurrencyCode),
-          loadSavedTransactions(),
         ]);
+        const transactions = await loadSavedTransactions(accounts);
 
-      if (active) {
-        setInitialState({
-          themeSettings,
-          categories,
-          accounts,
-          transactions,
-          preferredCurrencyCode,
-        });
+        if (active) {
+          setInitialState({
+            themeSettings,
+            categories,
+            accounts,
+            transactions,
+            preferredCurrencyCode,
+          });
+        }
+      } catch (error) {
+        console.error("Finora could not load local financial data", error);
+        if (active) {
+          setLoadError(
+            "Не удалось безопасно загрузить финансовые данные. Исходные данные не изменены. Проверьте локальное хранилище и повторите запуск.",
+          );
+        }
       }
     }
 
@@ -163,6 +172,24 @@ export default function RootLayout() {
       active = false;
     };
   }, []);
+
+  if (loadError) {
+    return (
+      <View
+        className="flex-1 items-center justify-center px-8"
+        style={{ backgroundColor: defaultColors.background }}
+      >
+        <View className="max-w-[420px] gap-3">
+          <Text className="text-center text-base font-semibold text-foreground">
+            Ошибка загрузки данных
+          </Text>
+          <Text className="text-center text-sm leading-5 text-muted">
+            {loadError}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   if (!initialState) {
     return (

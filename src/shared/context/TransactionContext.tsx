@@ -10,26 +10,54 @@ import {
 } from "react";
 
 import {
-  createTransaction as createTransactionUseCase,
-  deleteTransaction as deleteTransactionUseCase,
-  updateTransaction as updateTransactionUseCase,
+  createMoneyTransaction,
+  deleteMoneyTransaction,
+  updateMoneyTransaction,
 } from "@/application/transactions/transactionUseCases";
 import type {
+  MoneyTransaction,
+  MoneyTransactionDraft,
   Transaction,
-  TransactionDraft,
 } from "@/domain/transactions/types";
+import {
+  moneyTransactionToLegacy,
+  type AccountCurrencyMap,
+  type CurrencyFractionDigits,
+} from "@/infrastructure/adapters/legacyTransactionAdapter";
 import { AsyncStorageTransactionRepository } from "@/infrastructure/repositories/asyncStorageTransactionRepository";
+import type { Account } from "@/shared/accounts/accountTypes";
+import { CURRENCIES, DEFAULT_CURRENCY_CODE } from "@/shared/lib/currencies";
 
 const transactionRepository = new AsyncStorageTransactionRepository(AsyncStorage);
+const currencyFractionDigits: CurrencyFractionDigits = Object.fromEntries(
+  CURRENCIES.map((currency) => [currency.code, currency.fractionDigits]),
+);
 
-export async function loadSavedTransactions(): Promise<Transaction[]> {
-  return transactionRepository.loadAll();
+function getAccountCurrencyMap(accounts: readonly Account[]): AccountCurrencyMap {
+  return Object.fromEntries(
+    accounts.map((account) => [
+      account.id,
+      account.currencyCode ?? DEFAULT_CURRENCY_CODE,
+    ]),
+  );
+}
+
+export async function loadSavedTransactions(
+  accounts: readonly Account[],
+): Promise<MoneyTransaction[]> {
+  return transactionRepository.loadAll(
+    getAccountCurrencyMap(accounts),
+    currencyFractionDigits,
+  );
 }
 
 type TransactionContextValue = {
+  /** Compatibility projection for existing screens; never persist this array. */
   transactions: Transaction[];
-  addTransaction: (draft: TransactionDraft) => void;
-  updateTransaction: (id: string, draft: TransactionDraft) => void;
+  /** Canonical exact-money transaction collection. */
+  moneyTransactions: MoneyTransaction[];
+  addMoneyTransaction: (draft: MoneyTransactionDraft) => void;
+  updateMoneyTransaction: (id: string, draft: MoneyTransactionDraft) => void;
   deleteTransaction: (id: string) => void;
 };
 
@@ -42,54 +70,77 @@ function createTransactionId(): string {
 export function TransactionProvider({
   initialTransactions,
   children,
-}: PropsWithChildren<{ initialTransactions: Transaction[] }>) {
-  const [transactions, setTransactions] =
-    useState<Transaction[]>(initialTransactions);
+}: PropsWithChildren<{ initialTransactions: MoneyTransaction[] }>) {
+  const [moneyTransactions, setMoneyTransactions] =
+    useState<MoneyTransaction[]>(initialTransactions);
   const transactionsRef = useRef(initialTransactions);
 
-  const commitTransactions = useCallback((nextTransactions: Transaction[]) => {
-    // Keep commands based on the latest snapshot, even when invoked rapidly.
-    transactionsRef.current = nextTransactions;
-    setTransactions(nextTransactions);
+  const commitTransactions = useCallback(
+    (nextTransactions: MoneyTransaction[]) => {
+      transactionsRef.current = nextTransactions;
+      setMoneyTransactions(nextTransactions);
 
-    void transactionRepository.saveAll(nextTransactions).catch((error) => {
-      console.warn("Failed to save transactions", error);
-    });
-  }, []);
+      void transactionRepository.saveAll(nextTransactions).catch((error) => {
+        console.warn("Failed to save exact-money transactions", error);
+      });
+    },
+    [],
+  );
 
-  const addTransaction = useCallback((draft: TransactionDraft) => {
-    commitTransactions(
-      createTransactionUseCase(
-        transactionsRef.current,
-        draft,
-        createTransactionId(),
-      ),
-    );
-  }, [commitTransactions]);
-
-  const updateTransaction = useCallback(
-    (id: string, draft: TransactionDraft) => {
+  const addMoneyTransaction = useCallback(
+    (draft: MoneyTransactionDraft) => {
       commitTransactions(
-        updateTransactionUseCase(transactionsRef.current, id, draft),
+        createMoneyTransaction(
+          transactionsRef.current,
+          draft,
+          createTransactionId(),
+        ),
       );
     },
     [commitTransactions],
   );
 
-  const deleteTransaction = useCallback((id: string) => {
-    commitTransactions(
-      deleteTransactionUseCase(transactionsRef.current, id),
-    );
-  }, [commitTransactions]);
+  const updateMoneyTransactionCommand = useCallback(
+    (id: string, draft: MoneyTransactionDraft) => {
+      commitTransactions(
+        updateMoneyTransaction(transactionsRef.current, id, draft),
+      );
+    },
+    [commitTransactions],
+  );
+
+  const deleteTransaction = useCallback(
+    (id: string) => {
+      commitTransactions(
+        deleteMoneyTransaction(transactionsRef.current, id),
+      );
+    },
+    [commitTransactions],
+  );
+
+  const transactions = useMemo(
+    () =>
+      moneyTransactions.map((transaction) =>
+        moneyTransactionToLegacy(transaction, currencyFractionDigits),
+      ),
+    [moneyTransactions],
+  );
 
   const value = useMemo(
     () => ({
       transactions,
-      addTransaction,
-      updateTransaction,
+      moneyTransactions,
+      addMoneyTransaction,
+      updateMoneyTransaction: updateMoneyTransactionCommand,
       deleteTransaction,
     }),
-    [transactions, addTransaction, updateTransaction, deleteTransaction],
+    [
+      transactions,
+      moneyTransactions,
+      addMoneyTransaction,
+      updateMoneyTransactionCommand,
+      deleteTransaction,
+    ],
   );
 
   return (
