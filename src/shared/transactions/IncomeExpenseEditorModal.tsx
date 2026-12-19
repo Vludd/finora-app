@@ -33,10 +33,10 @@ import {
 import { formatAmountInput, formatCurrency, normalizeAmountInput } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
-import {
-  type Transaction,
-  type TransactionType,
-} from "@/shared/transactions/transactionTypes";
+import type {
+  MoneyTransaction,
+  TransactionType,
+} from "@/domain/transactions/types";
 import DatePickerField from "@/shared/ui/DatePickerField";
 import { FormattedAmountInput } from "@/shared/ui/FormattedAmountInput";
 import { useBottomSheetDismissGesture } from "@/shared/ui/useBottomSheetDismissGesture";
@@ -44,7 +44,7 @@ import { useBottomSheetDismissGesture } from "@/shared/ui/useBottomSheetDismissG
 type TransactionEditorModalProps = {
   visible: boolean;
   initialType: TransactionType;
-  transaction?: Transaction | null;
+  transaction?: MoneyTransaction | null;
   onClose: () => void;
 };
 
@@ -239,7 +239,12 @@ export default function TransactionEditorModal({
 
     if (transaction) {
       setDraftType(transaction.type);
-      draftAmountRef.current = formatAmountInput(String(transaction.amount));
+      draftAmountRef.current = formatAmountInput(
+        moneyToDecimalString(
+          transaction.amount,
+          getCurrencyByCode(transaction.amount.currency).fractionDigits,
+        ),
+      );
       setDraftAccountId(transaction.accountId);
       setDraftCategoryId(transaction.categoryId ?? "");
       setDraftDate(transaction.date);
@@ -507,7 +512,16 @@ export default function TransactionEditorModal({
               <View className="flex-row items-center rounded-[15px] border border-border bg-surface px-4">
                 <FormattedAmountInput
                   key={`${visible}-${transaction?.id ?? "new"}`}
-                  initialValue={transaction ? formatAmountInput(String(transaction.amount)) : ""}
+                  initialValue={
+                    transaction
+                      ? formatAmountInput(
+                          moneyToDecimalString(
+                            transaction.amount,
+                            getCurrencyByCode(transaction.amount.currency).fractionDigits,
+                          ),
+                        )
+                      : ""
+                  }
                   onValueChange={(value) => {
                     draftAmountRef.current = value;
                     if (formError) setFormError("");

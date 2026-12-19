@@ -10,7 +10,7 @@ import {
 import { formatAmountInput, formatCurrency, normalizeAmountInput } from "@/shared/lib/format";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import { getThemeCssVariables } from "@/shared/theme/themeVariables";
-import type { Transaction } from "@/shared/transactions/transactionTypes";
+import type { MoneyTransaction } from "@/domain/transactions/types";
 import DatePickerField from "@/shared/ui/DatePickerField";
 import { FormattedAmountInput } from "@/shared/ui/FormattedAmountInput";
 import { useBottomSheetDismissGesture } from "@/shared/ui/useBottomSheetDismissGesture";
@@ -36,7 +36,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 
 type Props = {
   visible: boolean;
-  transaction?: Transaction | null;
+  transaction?: MoneyTransaction | null;
   onClose: () => void;
 };
 const today = () => {
@@ -198,8 +198,19 @@ export default function TransferEditorModal({
       if (transaction?.type === "transfer") {
         setFromId(transaction.accountId);
         setToId(transaction.toAccountId ?? "");
-        amountRef.current = formatAmountInput(String(transaction.amount));
-        toAmountRef.current = formatAmountInput(String(transaction.toAmount ?? transaction.amount));
+        amountRef.current = formatAmountInput(
+          moneyToDecimalString(
+            transaction.amount,
+            getCurrencyByCode(transaction.amount.currency).fractionDigits,
+          ),
+        );
+        const creditedAmount = transaction.toAmount ?? transaction.amount;
+        toAmountRef.current = formatAmountInput(
+          moneyToDecimalString(
+            creditedAmount,
+            getCurrencyByCode(creditedAmount.currency).fractionDigits,
+          ),
+        );
         setDate(transaction.date);
         setNote(transaction.note ?? "");
       } else {
@@ -546,7 +557,18 @@ export default function TransferEditorModal({
               <View className="flex-row items-center rounded-[15px] border border-border bg-surface px-4">
                 <FormattedAmountInput
                   key={`from-${visible}-${transaction?.id ?? "new"}-${amountFieldsVersion}`}
-                  initialValue={amountFieldsVersion > 0 ? amountRef.current : transaction?.type === "transfer" ? formatAmountInput(String(transaction.amount)) : ""}
+                  initialValue={
+                      amountFieldsVersion > 0
+                        ? amountRef.current
+                        : transaction?.type === "transfer"
+                          ? formatAmountInput(
+                              moneyToDecimalString(
+                                transaction.amount,
+                                getCurrencyByCode(transaction.amount.currency).fractionDigits,
+                              ),
+                            )
+                          : ""
+                    }
                   onValueChange={(value) => { amountRef.current = value; }}
                   gesture={amountInputGesture}
                   placeholder="0"
@@ -570,7 +592,20 @@ export default function TransferEditorModal({
                 <View className="flex-row items-center rounded-[15px] border border-border bg-surface px-4">
                   <FormattedAmountInput
                     key={`to-${visible}-${transaction?.id ?? "new"}-${amountFieldsVersion}`}
-                    initialValue={amountFieldsVersion > 0 ? toAmountRef.current : transaction?.type === "transfer" ? formatAmountInput(String(transaction.toAmount ?? transaction.amount)) : ""}
+                    initialValue={
+                      amountFieldsVersion > 0
+                        ? toAmountRef.current
+                        : transaction?.type === "transfer"
+                          ? formatAmountInput(
+                              moneyToDecimalString(
+                                transaction.toAmount ?? transaction.amount,
+                                getCurrencyByCode(
+                                  (transaction.toAmount ?? transaction.amount).currency,
+                                ).fractionDigits,
+                              ),
+                            )
+                          : ""
+                    }
                     onValueChange={(value) => { toAmountRef.current = value; }}
                     gesture={toAmountInputGesture}
                     placeholder="0"

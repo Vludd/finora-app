@@ -1,19 +1,20 @@
+import {
+  addMoney,
+  createMoney,
+  moneyToDecimalString,
+} from "@/domain/money/money";
+import type {
+  MoneyTransaction,
+  TransactionType
+} from "@/domain/transactions/types";
 import { useAccounts } from "@/shared/context/AccountContext";
 import { useCategories } from "@/shared/context/CategoryContext";
 import { useCurrency } from "@/shared/context/CurrencyContext";
 import { useTransactions } from "@/shared/context/TransactionContext";
-import {
-  DEFAULT_CURRENCY_CODE,
-  getCurrencyByCode,
-} from "@/shared/lib/currencies";
+import { getCurrencyByCode } from "@/shared/lib/currencies";
 import { formatCurrency } from "@/shared/lib/format";
-import { addMoney, createMoney, moneyToDecimalString } from "@/domain/money/money";
 import { useTheme } from "@/shared/theme/ThemeContext";
 import TransactionEditorModal from "@/shared/transactions/TransactionEditorModal";
-import type {
-  Transaction,
-  TransactionType,
-} from "@/shared/transactions/transactionTypes";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -39,7 +40,13 @@ type WeeklySpendingItem = {
 };
 
 const weekdayKeys: WeekdayKey[] = [
-  "sun", "mon", "tue", "wed", "thu", "fri", "sat",
+  "sun",
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
 ];
 
 function localDateString(date = new Date()): string {
@@ -92,13 +99,13 @@ export default function TransactionsScreen() {
   const { accounts } = useAccounts();
   const { currencyCode } = useCurrency();
   const { categories } = useCategories();
-  const { transactions, moneyTransactions, deleteTransaction } = useTransactions();
+  const { moneyTransactions, deleteTransaction } = useTransactions();
 
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [search, setSearch] = useState("");
   const [editorVisible, setEditorVisible] = useState(false);
   const [editingTransaction, setEditingTransaction] =
-    useState<Transaction | null>(null);
+    useState<MoneyTransaction | null>(null);
   const [editorInitialType, setEditorInitialType] =
     useState<TransactionType>("expense");
 
@@ -167,7 +174,10 @@ export default function TransactionsScreen() {
     });
   }, [moneyTransactions, currencyCode]);
 
-  const weeklyTotal = weeklySpending.reduce((total, item) => total + item.value, 0);
+  const weeklyTotal = weeklySpending.reduce(
+    (total, item) => total + item.value,
+    0,
+  );
   const weeklyMax = Math.max(1, ...weeklySpending.map((item) => item.value));
 
   const selectedCurrency = getCurrencyByCode(currencyCode);
@@ -184,23 +194,13 @@ export default function TransactionsScreen() {
   const visibleTransactions = useMemo(() => {
     const query = search.trim().toLocaleLowerCase(locale);
 
-    return [...transactions]
+    return [...moneyTransactions]
       .filter((transaction) => {
-        const account = accounts.find(
-          (item) => item.id === transaction.accountId,
-        );
-        const toAccount = accounts.find(
-          (item) => item.id === transaction.toAccountId,
-        );
-        const sourceCurrency = account?.currencyCode ?? DEFAULT_CURRENCY_CODE;
-        const destinationCurrency =
-          toAccount?.currencyCode ?? DEFAULT_CURRENCY_CODE;
-
         const matchesCurrency =
           transaction.type === "transfer"
-            ? sourceCurrency === currencyCode ||
-              Boolean(toAccount && destinationCurrency === currencyCode)
-            : sourceCurrency === currencyCode;
+            ? transaction.amount.currency === currencyCode ||
+              transaction.toAmount?.currency === currencyCode
+            : transaction.amount.currency === currencyCode;
 
         return (
           matchesCurrency &&
@@ -227,7 +227,7 @@ export default function TransactionsScreen() {
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   }, [
-    transactions,
+    moneyTransactions,
     activeFilter,
     search,
     locale,
@@ -261,13 +261,13 @@ export default function TransactionsScreen() {
     router.setParams({ create: undefined, type: undefined });
   }, [params.create, params.type, openCreateEditor, router]);
 
-  function openEditEditor(transaction: Transaction) {
+  function openEditEditor(transaction: MoneyTransaction) {
     setEditingTransaction(transaction);
     setEditorInitialType(transaction.type);
     setEditorVisible(true);
   }
 
-  function confirmDelete(transaction: Transaction) {
+  function confirmDelete(transaction: MoneyTransaction) {
     if (Platform.OS === "web") {
       const confirmed =
         typeof window !== "undefined" &&
@@ -325,7 +325,9 @@ export default function TransactionsScreen() {
               <Text className="text-xs text-subtle">{t("home.last7Days")}</Text>
             </View>
             <View className="items-end">
-              <Text className="text-[11px] text-subtle">{t("home.chartTotal")}</Text>
+              <Text className="text-[11px] text-subtle">
+                {t("home.chartTotal")}
+              </Text>
               <Text className="mt-1 text-[15px] font-extrabold text-foreground">
                 {formatCurrency(weeklyTotal, selectedCurrency)}
               </Text>
@@ -333,17 +335,27 @@ export default function TransactionsScreen() {
           </View>
           <View className="flex-row justify-between gap-2">
             {weeklySpending.map((item, index) => (
-              <View key={`${item.day}-${index}`} className="flex-1 items-center gap-2">
+              <View
+                key={`${item.day}-${index}`}
+                className="flex-1 items-center gap-2"
+              >
                 <View className="h-[94px] w-full max-w-[31px] justify-end overflow-hidden rounded-[9px] bg-surface-raised">
                   <View
                     className="w-full rounded-[9px]"
                     style={{
-                      height: item.value > 0 ? `${Math.max((item.value / weeklyMax) * 100, 6)}%` : "0%",
-                      backgroundColor: item.highlighted ? colors.accent : colors.chartBar,
+                      height:
+                        item.value > 0
+                          ? `${Math.max((item.value / weeklyMax) * 100, 6)}%`
+                          : "0%",
+                      backgroundColor: item.highlighted
+                        ? colors.accent
+                        : colors.chartBar,
                     }}
                   />
                 </View>
-                <Text className={`text-[11px] font-semibold ${item.highlighted ? "font-extrabold text-accent" : "text-subtle"}`}>
+                <Text
+                  className={`text-[11px] font-semibold ${item.highlighted ? "font-extrabold text-accent" : "text-subtle"}`}
+                >
                   {t(`weekdays.${item.day}`)}
                 </Text>
               </View>
@@ -480,10 +492,22 @@ export default function TransactionsScreen() {
                 ? transaction.note || t("transactions.transfer")
                 : `${category?.name ?? t("transactions.uncategorized")} · ${account?.name ?? t("transactions.unknownAccount")}`;
               const sourceCurrency = getCurrencyByCode(
-                account?.currencyCode ?? DEFAULT_CURRENCY_CODE,
+                transaction.amount.currency,
               );
               const destinationCurrency = getCurrencyByCode(
-                toAccount?.currencyCode ?? DEFAULT_CURRENCY_CODE,
+                transaction.toAmount?.currency ?? transaction.amount.currency,
+              );
+              const sourceDisplayAmount = Number(
+                moneyToDecimalString(
+                  transaction.amount,
+                  sourceCurrency.fractionDigits,
+                ),
+              );
+              const destinationDisplayAmount = Number(
+                moneyToDecimalString(
+                  transaction.toAmount ?? transaction.amount,
+                  destinationCurrency.fractionDigits,
+                ),
               );
               const amountPrefix =
                 transaction.type === "income"
@@ -506,11 +530,11 @@ export default function TransactionsScreen() {
                   : colors.expense;
               const amountLabel = isTransfer
                 ? sourceMatchesCurrency && destinationMatchesCurrency
-                  ? `−${formatCurrency(transaction.amount, sourceCurrency)} → +${formatCurrency(transaction.toAmount ?? transaction.amount, destinationCurrency)}`
+                  ? `−${formatCurrency(sourceDisplayAmount, sourceCurrency)} → +${formatCurrency(destinationDisplayAmount, destinationCurrency)}`
                   : sourceMatchesCurrency
-                    ? `−${formatCurrency(transaction.amount, sourceCurrency)}`
-                    : `+${formatCurrency(transaction.toAmount ?? transaction.amount, destinationCurrency)}`
-                : `${amountPrefix}${formatCurrency(transaction.amount, sourceCurrency)}`;
+                    ? `−${formatCurrency(sourceDisplayAmount, sourceCurrency)}`
+                    : `+${formatCurrency(destinationDisplayAmount, destinationCurrency)}`
+                : `${amountPrefix}${formatCurrency(sourceDisplayAmount, sourceCurrency)}`;
 
               return (
                 <View

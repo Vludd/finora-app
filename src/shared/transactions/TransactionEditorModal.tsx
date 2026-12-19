@@ -1,14 +1,14 @@
 import type {
-  Transaction,
+  MoneyTransaction,
   TransactionType,
-} from "@/shared/transactions/transactionTypes";
+} from "@/domain/transactions/types";
 import IncomeExpenseEditorModal from "./IncomeExpenseEditorModal";
 import TransferEditorModal from "./TransferEditorModal";
 
 type Props = {
   visible: boolean;
   initialType: TransactionType;
-  transaction?: Transaction | null;
+  transaction?: MoneyTransaction | null;
   onClose: () => void;
 };
 
